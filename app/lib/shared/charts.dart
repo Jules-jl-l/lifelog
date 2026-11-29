@@ -15,23 +15,46 @@ class PieSlice {
 }
 
 const _palette = <Color>[
-  Color(0xFF02743B),
-  Color(0xFF0FDC78),
-  Color(0xFF85FABF),
-  Color(0xFF80C1FF),
-  Color(0xFF27D2BF),
-  Color(0xFFF87454),
-  Color(0xFFD3D4DA),
+  Color(0xFF4E79F5),
+  Color(0xFFFF8A3D),
+  Color(0xFF27AE60),
+  Color(0xFF9B51E0),
+  Color(0xFFEB5757),
+  Color(0xFF2D9CDB),
+  Color(0xFFF2C94C),
+  Color(0xFF56CCF2),
+  Color(0xFFBB6BD9),
+  Color(0xFF6FCF97),
 ];
 
-class CategoryPieChart extends StatelessWidget {
-  const CategoryPieChart({super.key, required this.slices});
+class CategoryPieChart extends StatefulWidget {
+  const CategoryPieChart({
+    super.key,
+    required this.slices,
+    this.totalLabel = '合计',
+  });
 
   final List<PieSlice> slices;
+
+  /// 圆环中心的总计文案，如「总支出」。
+  final String totalLabel;
+
+  @override
+  State<CategoryPieChart> createState() => _CategoryPieChartState();
+}
+
+class _CategoryPieChartState extends State<CategoryPieChart> {
+  /// 当前高亮的分类名，点击图例切换；为空表示都不高亮。
+  String? _selectedLabel;
+
+  void _toggle(String label) {
+    setState(() => _selectedLabel = _selectedLabel == label ? null : label);
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final slices = widget.slices;
     if (slices.isEmpty) {
       return SizedBox(
         height: 220,
@@ -47,59 +70,163 @@ class CategoryPieChart extends StatelessWidget {
     }
 
     final total = slices.fold<int>(0, (sum, slice) => sum + slice.amount);
-    // 只有一个分类时扇区占满整圆，fl_chart 不会在扇区内绘制标题，
-    // 改为在圆环中心显示分类名与 100%，避免「看不到占比」。
-    final single = slices.length == 1 ? slices.single : null;
+    // 切换周期后原分类可能已不存在，此时不显示高亮。
+    final selected = slices.any((slice) => slice.label == _selectedLabel)
+        ? _selectedLabel
+        : null;
 
-    return SizedBox(
-      height: 240,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          PieChart(
-            PieChartData(
-              sectionsSpace: 2,
-              centerSpaceRadius: 52,
-              startDegreeOffset: -90,
-              sections: [
-                for (var i = 0; i < slices.length; i++)
-                  PieChartSectionData(
-                    value: slices[i].amount.toDouble(),
-                    color: _palette[i % _palette.length],
-                    radius: 52,
-                    title: total == 0 || single != null
-                        ? ''
-                        : formatRatio(slices[i].amount / total),
-                    titleStyle: const TextStyle(
-                      fontSize: 11,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 220,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              PieChart(
+                PieChartData(
+                  sectionsSpace: 2,
+                  centerSpaceRadius: 52,
+                  startDegreeOffset: -90,
+                  // 高亮只由图例点击控制，避免手指掠过扇区时的临时反馈。
+                  pieTouchData: PieTouchData(enabled: false),
+                  sections: [
+                    for (var i = 0; i < slices.length; i++)
+                      _section(
+                        theme: theme,
+                        index: i,
+                        total: total,
+                        selected: selected,
+                      ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 92,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.totalLabel,
+                      maxLines: 1,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.outline,
+                      ),
                     ),
-                  ),
-              ],
-            ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '¥${formatCents(total)}',
+                        maxLines: 1,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          if (single != null)
-            Column(
-              mainAxisSize: MainAxisSize.min,
+        ),
+        const SizedBox(height: 8),
+        // 图例：两列平铺，点击可高亮 / 取消高亮对应扇区。
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final itemWidth = (constraints.maxWidth - 12) / 2;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 4,
               children: [
-                Text(
-                  single.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.outline,
+                for (var i = 0; i < slices.length; i++)
+                  SizedBox(
+                    width: itemWidth,
+                    child: _legendItem(theme, i, total, selected),
                   ),
-                ),
-                Text(
-                  formatRatio(1),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
               ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  PieChartSectionData _section({
+    required ThemeData theme,
+    required int index,
+    required int total,
+    required String? selected,
+  }) {
+    final slice = widget.slices[index];
+    final highlighted = slice.label == selected;
+    final dimmed = selected != null && !highlighted;
+    final ratio = total == 0 ? 0.0 : slice.amount / total;
+    return PieChartSectionData(
+      value: slice.amount.toDouble(),
+      color: _palette[index % _palette.length]
+          .withValues(alpha: dimmed ? 0.3 : 1),
+      radius: highlighted ? 56 : 52,
+      // 占比过小的扇区放不下百分比，容易与相邻扇区压字，
+      // 具体名称与占比统一看下方图例。
+      title: total == 0 || ratio < 0.06 ? '' : formatRatio(ratio),
+      titleStyle: TextStyle(
+        fontSize: 11,
+        color: Colors.white.withValues(alpha: dimmed ? 0.5 : 1),
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
+  Widget _legendItem(
+    ThemeData theme,
+    int index,
+    int total,
+    String? selected,
+  ) {
+    final slice = widget.slices[index];
+    final highlighted = slice.label == selected;
+    final color = _palette[index % _palette.length];
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => _toggle(slice.label),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        decoration: BoxDecoration(
+          color: highlighted
+              ? theme.colorScheme.primaryContainer.withValues(alpha: 0.6)
+              : null,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+              ),
             ),
-        ],
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                total == 0
+                    ? slice.label
+                    : '${slice.label} ${formatRatio(slice.amount / total)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  fontWeight: highlighted ? FontWeight.w600 : null,
+                  color: highlighted
+                      ? theme.colorScheme.onPrimaryContainer
+                      : null,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -175,13 +302,35 @@ class _TrendLineChartState extends State<TrendLineChart> {
     final active = _active;
     final average = widget.average;
 
+    // 触摸提示改为常驻竖线：不遮挡曲线，具体数值在图表下方展示。
+    final horizontalLines = <HorizontalLine>[
+      if (average != null && average > 0)
+        HorizontalLine(
+          y: average.toDouble(),
+          color: (widget.averageColor ?? theme.colorScheme.outline).withValues(
+            alpha: 0.8,
+          ),
+          strokeWidth: 1.4,
+          dashArray: const [6, 4],
+        ),
+    ];
+    final verticalLines = <VerticalLine>[
+      if (active != null)
+        VerticalLine(
+          x: active.toDouble(),
+          color: theme.colorScheme.primary.withValues(alpha: 0.45),
+          strokeWidth: 1.2,
+        ),
+    ];
+
     // 一周只有 7 个点，直接显示日号；更长的周期最多 6 个日期标签，
     // 避免小屏或大字体下互相重叠。
     final compact = points.length <= 7;
     final step = compact ? 1 : (points.length / 6).ceil();
 
     // 按当前字体倍率测量轴标签，取所有刻度里最宽的一条，避免大金额被裁掉。
-    final labelStyle = theme.textTheme.labelSmall ?? const TextStyle(fontSize: 11);
+    final labelStyle =
+        theme.textTheme.labelSmall ?? const TextStyle(fontSize: 11);
     final textScaler = MediaQuery.textScalerOf(context);
     double measureWidth(String text) {
       final painter = TextPainter(
@@ -194,9 +343,7 @@ class _TrendLineChartState extends State<TrendLineChart> {
 
     var leftReserved = 0.0;
     for (var index = 0; index <= 4; index++) {
-      final width = measureWidth(
-        _formatAxisAmount((maxY * index / 4).round()),
-      );
+      final width = measureWidth(_formatAxisAmount((maxY * index / 4).round()));
       if (width > leftReserved) leftReserved = width;
     }
     leftReserved += 16;
@@ -223,39 +370,21 @@ class _TrendLineChartState extends State<TrendLineChart> {
                   drawVerticalLine: false,
                   horizontalInterval: maxY / 4,
                   getDrawingHorizontalLine: (_) => FlLine(
-                    color: theme.colorScheme.outlineVariant
-                        .withValues(alpha: 0.4),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.4,
+                    ),
                     strokeWidth: 1,
                   ),
                 ),
                 borderData: FlBorderData(show: false),
-                // 平均值虚线：常驻显示，方便与各天数值直观对比。
-                extraLinesData: average == null || average <= 0
-                    ? const ExtraLinesData()
-                    : ExtraLinesData(
-                        horizontalLines: [
-                          HorizontalLine(
-                            y: average.toDouble(),
-                            color: (widget.averageColor ??
-                                    theme.colorScheme.outline)
-                                .withValues(alpha: 0.8),
-                            strokeWidth: 1.4,
-                            dashArray: const [6, 4],
-                          ),
-                        ],
-                      ),
-                // 由外部维护浮层：松开手指后仍保留，直到切换页面或周期。
-                showingTooltipIndicators: active == null
-                    ? const []
-                    : [
-                        ShowingTooltipIndicators([
-                          for (var i = 0; i < bars.length; i++)
-                            LineBarSpot(bars[i], i, bars[i].spots[active]),
-                        ]),
-                      ],
+                // 平均值虚线 + 选中日期的竖线指示，均常驻显示。
+                extraLinesData: ExtraLinesData(
+                  horizontalLines: horizontalLines,
+                  verticalLines: verticalLines,
+                ),
                 lineTouchData: LineTouchData(
                   enabled: true,
-                  // 关闭内置触摸浮层，否则抬手时会被清空。
+                  // 关闭内置触摸浮层，改为自行记录选中日期并绘制竖线。
                   handleBuiltInTouches: false,
                   touchCallback: (event, response) {
                     final spot = response?.lineBarSpots?.firstOrNull;
@@ -266,33 +395,6 @@ class _TrendLineChartState extends State<TrendLineChart> {
                       setState(() => _selected = index);
                     }
                   },
-                  touchTooltipData: LineTouchTooltipData(
-                    maxContentWidth: 220,
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    tooltipBorderRadius: BorderRadius.circular(10),
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: true,
-                    getTooltipColor: (_) => theme.colorScheme.inverseSurface,
-                    getTooltipItems: (touchedSpots) => [
-                      for (final spot in touchedSpots)
-                        LineTooltipItem(
-                          '${formatBucketTitle(points[spot.x.toInt()].bucket)}\n'
-                          '${spot.barIndex == 0 ? '收入' : '支出'} '
-                          '¥${formatCents(spot.y.round())}',
-                          TextStyle(
-                            color: spot.barIndex == 0
-                                ? TrendLineChart.incomeColor
-                                : const Color(0xFFBBD9FF),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                    ],
-                  ),
                 ),
                 titlesData: FlTitlesData(
                   topTitles: const AxisTitles(

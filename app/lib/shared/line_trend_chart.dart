@@ -106,7 +106,8 @@ class _LineTrendChartState extends State<LineTrendChart> {
     final brand = theme.colorScheme.primary;
     final interval = (maxValue - minValue) / 4;
     // 按当前字体倍率实际测量刻度宽度，避免大字体或大数值下被裁掉。
-    final labelStyle = theme.textTheme.labelSmall ?? const TextStyle(fontSize: 11);
+    final labelStyle =
+        theme.textTheme.labelSmall ?? const TextStyle(fontSize: 11);
     final textScaler = MediaQuery.textScalerOf(context);
     double measureWidth(String text) {
       final painter = TextPainter(
@@ -147,7 +148,7 @@ class _LineTrendChartState extends State<LineTrendChart> {
         color: brand.withValues(alpha: 0.12),
       ),
     );
-    // 只在该桶有数据时显示浮层；空白桶不显示。
+    // 只在该桶有数据时显示竖线；空白桶不显示。
     final active = _active;
     final activeSpot = active == null
         ? null
@@ -169,23 +170,29 @@ class _LineTrendChartState extends State<LineTrendChart> {
                   drawVerticalLine: false,
                   horizontalInterval: interval,
                   getDrawingHorizontalLine: (_) => FlLine(
-                    color:
-                        theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.4,
+                    ),
                     strokeWidth: 1,
                   ),
                 ),
                 borderData: FlBorderData(show: false),
-                // 由外部维护浮层：松开手指后仍保留，直到切换页面或周期。
-                showingTooltipIndicators: activeSpot == null
-                    ? const []
-                    : [
-                        ShowingTooltipIndicators([
-                          LineBarSpot(bar, 0, activeSpot),
-                        ]),
-                      ],
+                // 选中日期用竖线常驻指示，具体数值在图表下方展示。
+                extraLinesData: ExtraLinesData(
+                  verticalLines: [
+                    if (activeSpot != null)
+                      VerticalLine(
+                        x: activeSpot.x,
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.45,
+                        ),
+                        strokeWidth: 1.2,
+                      ),
+                  ],
+                ),
                 lineTouchData: LineTouchData(
                   enabled: true,
-                  // 关闭内置触摸浮层，否则抬手时会被清空。
+                  // 关闭内置触摸浮层，改为自行记录选中日期并绘制竖线。
                   handleBuiltInTouches: false,
                   touchCallback: (event, response) {
                     final spot = response?.lineBarSpots?.firstOrNull;
@@ -196,30 +203,6 @@ class _LineTrendChartState extends State<LineTrendChart> {
                       setState(() => _selected = index);
                     }
                   },
-                  touchTooltipData: LineTouchTooltipData(
-                    maxContentWidth: 220,
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    tooltipBorderRadius: BorderRadius.circular(10),
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: true,
-                    getTooltipColor: (_) => theme.colorScheme.inverseSurface,
-                    getTooltipItems: (touchedSpots) => [
-                      for (final spot in touchedSpots)
-                        LineTooltipItem(
-                          '${formatBucketTitle(points[spot.x.toInt()].bucket)}\n'
-                          '${_valueText(spot.y)}',
-                          TextStyle(
-                            color: theme.colorScheme.onInverseSurface,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                    ],
-                  ),
                 ),
                 titlesData: FlTitlesData(
                   topTitles: const AxisTitles(
@@ -288,9 +271,7 @@ class _LineTrendChartState extends State<LineTrendChart> {
             ),
           ),
         ),
-        _SelectionReadout(
-          text: _readoutText(),
-        ),
+        _SelectionReadout(text: _readoutText()),
       ],
     );
   }

@@ -34,6 +34,9 @@ class _FinancePageState extends ConsumerState<FinancePage> {
   late DateTime _anchor;
   TxnKind _kind = TxnKind.expense;
 
+  /// 收支排行默认显示列表，可切换为饼图。
+  bool _showPie = false;
+
   @override
   void initState() {
     super.initState();
@@ -250,14 +253,20 @@ class _FinancePageState extends ConsumerState<FinancePage> {
           const SizedBox(height: 16),
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, _showPie ? 16 : 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(
                     children: [
-                      Text('分类占比', style: theme.textTheme.titleMedium),
-                      const Spacer(),
+                      Expanded(
+                        child: Text(
+                          _showPie ? '分类占比' : '收支排行',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
                       SegmentedButton<TxnKind>(
                         segments: const [
                           ButtonSegment(
@@ -277,33 +286,25 @@ class _FinancePageState extends ConsumerState<FinancePage> {
                         onSelectionChanged: (values) =>
                             setState(() => _kind = values.first),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  CategoryPieChart(slices: slices),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Text('收支排行', style: theme.textTheme.titleMedium),
-                      const Spacer(),
-                      Text(
-                        '${_kind.label} · 共 ${items.length} 类',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: theme.colorScheme.outline),
+                      IconButton(
+                        tooltip: _showPie ? '切换为排行' : '切换为饼图',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          _showPie
+                              ? Icons.format_list_bulleted
+                              : Icons.pie_chart_outline,
+                        ),
+                        onPressed: () =>
+                            setState(() => _showPie = !_showPie),
                       ),
                     ],
                   ),
-                  if (items.isEmpty)
+                  if (_showPie)
+                    CategoryPieChart(
+                      slices: slices,
+                      totalLabel: '总${_kind.label}',
+                    )
+                  else if (items.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 28),
                       child: Center(

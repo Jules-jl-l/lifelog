@@ -127,22 +127,16 @@ class _MeasureTrendChartState extends State<MeasureTrendChart> {
     final bars = [
       for (final item in series) _lineFor(item, item.part == selectedPart),
     ];
-    // 当天有记录的部位才放进常驻浮层，没有记录的部位不显示。
+    // 选中日期用竖线常驻指示，具体数值在图表下方展示；无记录时不显示。
     final active = _selected;
-    final tooltipSpots = <LineBarSpot>[];
-    if (active != null && active >= 0 && active < buckets.length) {
-      for (var i = 0; i < series.length; i++) {
-        final value = active < series[i].points.length
-            ? series[i].points[active].value
-            : null;
-        if (value == null) continue;
-        final spot = bars[i].spots
-            .where((item) => item.x == active.toDouble())
-            .firstOrNull;
-        if (spot == null) continue;
-        tooltipSpots.add(LineBarSpot(bars[i], i, spot));
-      }
-    }
+    final hasRecord =
+        active != null &&
+        active >= 0 &&
+        active < buckets.length &&
+        series.any(
+          (item) =>
+              active < item.points.length && item.points[active].value != null,
+        );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -160,19 +154,29 @@ class _MeasureTrendChartState extends State<MeasureTrendChart> {
                   drawVerticalLine: false,
                   horizontalInterval: interval,
                   getDrawingHorizontalLine: (_) => FlLine(
-                    color:
-                        theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.4,
+                    ),
                     strokeWidth: 1,
                   ),
                 ),
                 borderData: FlBorderData(show: false),
-                // 由外部维护浮层：松开手指后仍保留，直到切换页面或周期。
-                showingTooltipIndicators: tooltipSpots.isEmpty
-                    ? const []
-                    : [ShowingTooltipIndicators(tooltipSpots)],
+                // 选中日期用竖线常驻指示，具体数值在图表下方展示。
+                extraLinesData: ExtraLinesData(
+                  verticalLines: [
+                    if (hasRecord)
+                      VerticalLine(
+                        x: active.toDouble(),
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.45,
+                        ),
+                        strokeWidth: 1.2,
+                      ),
+                  ],
+                ),
                 lineTouchData: LineTouchData(
                   enabled: true,
-                  // 关闭内置触摸浮层，否则抬手时会被清空。
+                  // 关闭内置触摸浮层，改为自行记录选中日期并绘制竖线。
                   handleBuiltInTouches: false,
                   touchCallback: (event, response) {
                     final spot = response?.lineBarSpots?.firstOrNull;
@@ -183,42 +187,6 @@ class _MeasureTrendChartState extends State<MeasureTrendChart> {
                       setState(() => _selected = index);
                     }
                   },
-                  touchTooltipData: LineTouchTooltipData(
-                    maxContentWidth: 220,
-                    tooltipPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    tooltipBorderRadius: BorderRadius.circular(10),
-                    fitInsideHorizontally: true,
-                    fitInsideVertically: true,
-                    getTooltipColor: (_) => theme.colorScheme.inverseSurface,
-                    getTooltipItems: (touchedSpots) {
-                      if (touchedSpots.isEmpty) return const [];
-                      final index = touchedSpots.first.x.round();
-                      final lines = <String>[
-                        if (index >= 0 && index < buckets.length)
-                          formatBucketTitle(buckets[index].bucket),
-                        for (final item in series)
-                          if (index >= 0 && index < item.points.length)
-                            if (item.points[index].value case final value?)
-                              '${item.part} ${(value / 10).toStringAsFixed(1)} 厘米',
-                      ];
-                      if (lines.isEmpty) return const [];
-                      // 同一天可能有多个部位，合并成一条提示，避免六行浮层互相遮挡
-                      return [
-                        LineTooltipItem(
-                          lines.join('\n'),
-                          TextStyle(
-                            color: theme.colorScheme.onInverseSurface,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        for (var i = 1; i < touchedSpots.length; i++) null,
-                      ];
-                    },
-                  ),
                 ),
                 titlesData: FlTitlesData(
                   topTitles: const AxisTitles(
@@ -335,10 +303,7 @@ class _MeasureTrendChartState extends State<MeasureTrendChart> {
 
 /// 综合雷达图：六个核心围度的最新值。
 class MeasureRadarChart extends StatelessWidget {
-  const MeasureRadarChart({
-    super.key,
-    required this.latest,
-  });
+  const MeasureRadarChart({super.key, required this.latest});
 
   /// 部位 -> 毫米。
   final Map<String, int> latest;
@@ -346,9 +311,7 @@ class MeasureRadarChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final present = [
-      for (final part in coreMeasureParts) ?latest[part],
-    ];
+    final present = [for (final part in coreMeasureParts) ?latest[part]];
 
     if (present.isEmpty) {
       return SizedBox(
@@ -401,7 +364,10 @@ class MeasureRadarChart extends StatelessWidget {
           tickCount: 3,
           // 雷达图刻度按「相对最小值」绘制，数字会与真实厘米值不符；
           // 具体数值由上方 2×3 卡片展示，这里隐藏刻度文字。
-          ticksTextStyle: const TextStyle(fontSize: 9, color: Colors.transparent),
+          ticksTextStyle: const TextStyle(
+            fontSize: 9,
+            color: Colors.transparent,
+          ),
           titleTextStyle: theme.textTheme.labelSmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -410,10 +376,7 @@ class MeasureRadarChart extends StatelessWidget {
             if (index < 0 || index >= coreMeasureParts.length) {
               return const RadarChartTitle(text: '');
             }
-            return RadarChartTitle(
-              text: coreMeasureParts[index],
-              angle: angle,
-            );
+            return RadarChartTitle(text: coreMeasureParts[index], angle: angle);
           },
           isMinValueAtCenter: true,
           radarTouchData: RadarTouchData(enabled: false),
