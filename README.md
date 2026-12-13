@@ -29,7 +29,8 @@
 
 | 版本 | 安装包 | 大小 | 说明 |
 |---|---|---|---|
-| **v0.6.1** | [lifelog-v0.6.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.1/lifelog-v0.6.1.apk) | 约 70 MB | 当前版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
+| **v0.6.2** | [lifelog-v0.6.2.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.2/lifelog-v0.6.2.apk) | 约 70 MB | 当前版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
+| **v0.6.1** | [lifelog-v0.6.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.1/lifelog-v0.6.1.apk) | 约 70 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 | **v0.6.0** | [lifelog-v0.6.0.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.0/lifelog-v0.6.0.apk) | 约 70 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 | **v0.5.0** | [lifelog-v0.5.0.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.5.0/lifelog-v0.5.0.apk) | 约 70 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 | **v0.4.1** | [lifelog-v0.4.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.4.1/lifelog-v0.4.1.apk) | 约 67 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
@@ -37,7 +38,7 @@
 | **v0.3.1** | [lifelog-v0.3.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.3.1/lifelog-v0.3.1.apk) | 约 67 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 
 - 历史版本同样在 [Releases](https://github.com/Jules-jl-l/lifelog/releases) 页面下载。
-- **v0.3.0 的安装包因语音识别缺陷已下架**，请使用 v0.6.1。
+- **v0.3.0 的安装包因语音识别缺陷已下架**，请使用 v0.6.2。
 - 支持 **Android 7.0（API 24）及以上**；包含三种 ABI，真机与模拟器都能装。
 - 下载后用文件管理器打开安装；首次安装需允许「安装未知来源应用」。
 - 安装包使用 **debug 签名**，开源自用，直接安装即可。
