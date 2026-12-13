@@ -336,4 +336,73 @@ class HealthRepository {
         ),
     ];
   }
+
+  /// 按 id 读取原始记录（供 AI 修改健康数据时合并字段）。
+  Future<WeightRecord?> weightRecordById(String id) async {
+    return (_db.select(_db.weightRecords)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
+
+  Future<BodyMeasure?> measureRecordById(String id) async {
+    return (_db.select(_db.bodyMeasures)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
+
+  Future<Workout?> workoutRecordById(String id) async {
+    return (_db.select(_db.workouts)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
+
+  /// 区间内的原始体重记录（含体脂与备注），供 AI 明细查询使用。
+  Future<List<WeightRecord>> weightRecordsInRange(
+    DateTime from,
+    DateTime to,
+  ) async {
+    return (_db.select(_db.weightRecords)
+          ..where(
+            (t) => t.deletedAt.isNull() &
+                t.recordedAt.isBiggerOrEqualValue(startOfDay(from)) &
+                t.recordedAt.isSmallerOrEqualValue(endOfDay(to)),
+          )
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.recordedAt, mode: OrderingMode.desc),
+          ]))
+        .get();
+  }
+
+  Future<List<BodyMeasure>> measureRecordsInRange(
+    DateTime from,
+    DateTime to,
+  ) async {
+    return (_db.select(_db.bodyMeasures)
+          ..where(
+            (t) => t.deletedAt.isNull() &
+                t.measuredAt.isBiggerOrEqualValue(startOfDay(from)) &
+                t.measuredAt.isSmallerOrEqualValue(endOfDay(to)),
+          )
+          ..orderBy([
+            (t) =>
+                OrderingTerm(expression: t.measuredAt, mode: OrderingMode.desc),
+          ]))
+        .get();
+  }
+
+  Future<List<Workout>> workoutRecordsInRange(
+    DateTime from,
+    DateTime to,
+  ) async {
+    return (_db.select(_db.workouts)
+          ..where(
+            (t) => t.deletedAt.isNull() &
+                t.startedAt.isBiggerOrEqualValue(startOfDay(from)) &
+                t.startedAt.isSmallerOrEqualValue(endOfDay(to)),
+          )
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.startedAt, mode: OrderingMode.desc),
+          ]))
+        .get();
+  }
 }

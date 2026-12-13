@@ -360,6 +360,18 @@ class StudyRepository {
         );
   }
 
+  /// 正在计时的会话（一次性读取，供 AI 工具使用）。
+  Future<StudySessionEntry?> runningStudySessionOnce() async {
+    final row = await (_db.select(_db.studySessions)
+          ..where((t) => t.deletedAt.isNull() & t.endedAt.isNull())
+          ..orderBy([
+            (t) => OrderingTerm(expression: t.startedAt, mode: OrderingMode.desc),
+          ])
+          ..limit(1))
+        .getSingleOrNull();
+    return row == null ? null : _toStudySession(row);
+  }
+
   /// 开始学习；已有进行中的计时则直接返回它，避免重复开表。
   Future<StudySessionEntry> startStudySession({DateTime? at}) async {
     final running = await (_db.select(_db.studySessions)

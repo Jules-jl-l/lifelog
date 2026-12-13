@@ -1,16 +1,19 @@
-/// DeepSeek API 客户端（OpenAI 兼容协议）。
+/// OpenAI 兼容协议的 AI 客户端。
 ///
 /// 只负责两件事：文本对话（含 Function Calling）与多模态识图。
-/// API Key 由调用方从本地安全存储读出后传入，代码里不硬编码任何密钥。
+/// Base URL、模型名与 API Key 都来自 [AiConfig]，因此可以对接任意兼容服务
+/// （DeepSeek / OpenAI / 硅基流动 / 通义千问 / 本地 Ollama 等）。
 library;
 
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
 
+import 'ai_config.dart';
+
 /// 面向用户的错误信息（已翻译成可读提示）。
-class DeepSeekException implements Exception {
-  DeepSeekException(this.message);
+class AiApiException implements Exception {
+  AiApiException(this.message);
 
   final String message;
 
@@ -59,53 +62,46 @@ class ChatStreamChunk {
   final List<ToolCall>? toolCalls;
 }
 
-class DeepSeekClient {
-  DeepSeekClient({Dio? dio, this.baseUrl = 'https://api.deepseek.com'})
-      : _dio = dio ??
-            Dio(
-              BaseOptions(
-                connectTimeout: const Duration(seconds: 20),
-                receiveTimeout: const Duration(seconds: 120),
-                sendTimeout: const Duration(seconds: 60),
-              ),
-            );
+class AiApiClient {
+  AiApiClient({Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 20),
+              receiveTimeout: const Duration(seconds: 120),
+              sendTimeout: const Duration(seconds: 60),
+            ),
+          );
 
   final Dio _dio;
-  final String baseUrl;
-
-  /// 文本模型。
-  static const textModel = 'deepseek-chat';
-
-  /// 多模态模型（识别截图中的文字与信息）。
-  static const visionModel = 'deepseek-flash';
 
   Map<String, String> _headers(String apiKey) => {
-        'Authorization': 'Bearer $apiKey',
-        'Content-Type': 'application/json',
-      };
+    'Authorization': 'Bearer $apiKey',
+    'Content-Type': 'application/json',
+  };
 
   /// 非流式对话；传入 [tools] 时模型可能返回工具调用而正文为空。
   Future<CompletionResult> complete({
-    required String apiKey,
+    required AiConfig config,
     required List<Map<String, dynamic>> messages,
     List<Map<String, dynamic>>? tools,
-    String model = textModel,
     double temperature = 0.3,
   }) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
-        '$baseUrl/chat/completions',
+        config.chatEndpoint,
         data: {
-          'model': model,
+          'model': config.model,
           'messages': messages,
           'temperature': temperature,
           if (tools != null && tools.isNotEmpty) 'tools': tools,
         },
-        options: Options(headers: _headers(apiKey)),
+        options: Options(headers: _headers(config.apiKey)),
       );
       return _parseCompletion(response.data);
     } on DioException catch (error) {
-      throw DeepSeekException(_describe(error));
+      throw AiApiException(_describe(error, config));
     }
   }
 
@@ -114,30 +110,29 @@ class DeepSeekClient {
   /// 工具调用在 SSE 里是按 `index` 分片下发的（先 id/name，再分段 arguments），
   /// 这里按 index 累积，最后一帧统一交给调用方执行。
   Stream<ChatStreamChunk> streamChat({
-    required String apiKey,
+    required AiConfig config,
     required List<Map<String, dynamic>> messages,
     List<Map<String, dynamic>>? tools,
-    String model = textModel,
     double temperature = 0.3,
   }) async* {
     Response<ResponseBody> response;
     try {
       response = await _dio.post<ResponseBody>(
-        '$baseUrl/chat/completions',
+        config.chatEndpoint,
         data: {
-          'model': model,
+          'model': config.model,
           'messages': messages,
           'temperature': temperature,
           'stream': true,
           if (tools != null && tools.isNotEmpty) 'tools': tools,
         },
         options: Options(
-          headers: _headers(apiKey),
+          headers: _headers(config.apiKey),
           responseType: ResponseType.stream,
         ),
       );
     } on DioException catch (error) {
-      throw DeepSeekException(_describe(error));
+      throw AiApiException(_describe(error, config));
     }
 
     final body = response.data;
@@ -199,16 +194,14 @@ class DeepSeekClient {
     if (pending.isNotEmpty) {
       final indexes = pending.keys.toList()..sort();
       yield ChatStreamChunk(
-        toolCalls: [
-          for (final index in indexes) pending[index]!.toToolCall(),
-        ],
+        toolCalls: [for (final index in indexes) pending[index]!.toToolCall()],
       );
     }
   }
 
   /// 把支付截图交给多模态模型，要求其按 [instruction] 返回结构化结果。
   Future<String> extractFromImage({
-    required String apiKey,
+    required AiConfig config,
     required List<int> imageBytes,
     required String instruction,
     String mimeType = 'image/jpeg',
@@ -216,9 +209,9 @@ class DeepSeekClient {
     final dataUrl = 'data:$mimeType;base64,${base64Encode(imageBytes)}';
     try {
       final response = await _dio.post<Map<String, dynamic>>(
-        '$baseUrl/chat/completions',
+        config.chatEndpoint,
         data: {
-          'model': visionModel,
+          'model': config.resolvedVisionModel,
           'temperature': 0,
           'messages': [
             {
@@ -233,26 +226,26 @@ class DeepSeekClient {
             },
           ],
         },
-        options: Options(headers: _headers(apiKey)),
+        options: Options(headers: _headers(config.apiKey)),
       );
       final result = _parseCompletion(response.data);
       return result.content ?? '';
     } on DioException catch (error) {
-      throw DeepSeekException(_describe(error));
+      throw AiApiException(_describe(error, config));
     }
   }
 
   CompletionResult _parseCompletion(Map<String, dynamic>? data) {
-    if (data == null) throw DeepSeekException('模型没有返回内容');
+    if (data == null) throw AiApiException('模型没有返回内容');
 
     final choices = data['choices'];
     if (choices is! List || choices.isEmpty) {
-      throw DeepSeekException('模型没有返回内容');
+      throw AiApiException('模型没有返回内容');
     }
 
     final message = (choices.first as Map<String, dynamic>)['message'];
     if (message is! Map<String, dynamic>) {
-      throw DeepSeekException('模型返回格式异常');
+      throw AiApiException('模型返回格式异常');
     }
 
     final rawCalls = message['tool_calls'];
@@ -282,23 +275,27 @@ class DeepSeekClient {
   }
 
   /// 把网络/协议错误翻译成用户能看懂的提示。
-  String _describe(DioException error) {
+  String _describe(DioException error, AiConfig config) {
     final status = error.response?.statusCode;
-    if (status == 401) return 'API Key 无效或已过期，请在「我的 → AI 助手」重新配置';
-    if (status == 402) return 'DeepSeek 账户余额不足，请充值后再试';
+    final host = config.host;
+    if (status == 401 || status == 403) {
+      return 'API Key 无效或没有权限（$host），请在「我的 → AI 服务配置」检查';
+    }
+    if (status == 402) return '账户余额不足（$host），请充值后再试';
+    if (status == 404) {
+      return '接口地址或模型名不存在（$host），请检查 Base URL 与模型名';
+    }
     if (status == 429) return '请求过于频繁或额度已用完，请稍后再试';
     if (status != null && status >= 500) {
-      return 'DeepSeek 服务暂时不可用（$status），请稍后再试';
+      return 'AI 服务暂时不可用（$status），请稍后再试';
     }
 
     return switch (error.type) {
       DioExceptionType.connectionTimeout ||
       DioExceptionType.receiveTimeout ||
-      DioExceptionType.sendTimeout =>
-        '连接 DeepSeek 超时，请检查网络',
+      DioExceptionType.sendTimeout => '连接 $host 超时，请检查网络',
       DioExceptionType.connectionError ||
-      DioExceptionType.unknown =>
-        '无法连接 DeepSeek，请检查网络（离线时可用本地规则记账）',
+      DioExceptionType.unknown => '无法连接 $host，请检查网络与 Base URL（离线时可用本地规则记账）',
       _ => 'AI 请求失败：${error.message ?? '未知错误'}',
     };
   }
@@ -311,8 +308,8 @@ class _ToolCallBuilder {
   final StringBuffer arguments = StringBuffer();
 
   ToolCall toToolCall() => ToolCall(
-        id: id,
-        name: name,
-        argumentsJson: arguments.isEmpty ? '{}' : arguments.toString(),
-      );
+    id: id,
+    name: name,
+    argumentsJson: arguments.isEmpty ? '{}' : arguments.toString(),
+  );
 }

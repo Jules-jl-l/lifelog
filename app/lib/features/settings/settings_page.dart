@@ -10,8 +10,8 @@ import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../data/providers.dart';
 import '../../data/settings_repository.dart';
+import '../ai/ai_config_dialog.dart';
 import '../ai/ai_providers.dart';
-import '../ai/api_key_sheet.dart';
 import '../ai/assistant_name_dialog.dart';
 import '../lock/lock_state.dart';
 import 'backup_page.dart';
@@ -172,20 +172,20 @@ class SettingsPage extends ConsumerWidget {
           ),
           Consumer(
             builder: (context, ref, _) {
-              final configured =
-                  ref.watch(apiKeyConfiguredProvider).dataOrNull ?? false;
+              final config = ref.watch(aiConfigProvider).dataOrNull;
+              final configured = config?.hasKey ?? false;
+              final detail = config == null
+                  ? 'Base URL · API Key · 模型名'
+                  : '${config.model} @ ${config.host}';
               return ListTile(
                 leading: const Icon(Icons.psychology_outlined),
-                title: const Text('DeepSeek API Key'),
+                title: const Text('AI 服务配置'),
                 subtitle: Text(
-                  configured ? '已配置 · 点击可修改或清除' : '未配置 · 配置后可使用 AI 对话与识图记账',
+                  configured
+                      ? '已配置 · $detail'
+                      : '未配置 · 填写 Base URL、API Key 与模型名后可用 AI 对话与识图',
                 ),
-                onTap: () async {
-                  final key =
-                      await ref.read(securityStoreProvider).readApiKey();
-                  if (!context.mounted) return;
-                  await openApiKeyDialog(context, currentKey: key);
-                },
+                onTap: () => openAiConfigDialog(context),
               );
             },
           ),
@@ -193,7 +193,7 @@ class SettingsPage extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              '朝夕册 v0.6.1 · 数据只有本机一份，请定期导出备份。',
+              '朝夕册 v0.6.2 · 数据只有本机一份，请定期导出备份。',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.outline),
             ),

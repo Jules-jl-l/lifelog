@@ -499,6 +499,59 @@ class FinanceRepository {
     return null;
   }
 
+  /// 按 id 读取一条未删除的流水（供 AI 修改/删除使用）。
+  Future<Transaction?> transactionById(String id) async {
+    return (_db.select(_db.transactions)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
+
+  /// 流水明细查询（供 AI 工具使用），按发生时间倒序。
+  Future<List<Transaction>> transactionsInRange({
+    DateTime? from,
+    DateTime? to,
+    TxnKind? kind,
+    String? categoryId,
+    String? accountId,
+    String? keyword,
+    String? payee,
+    int limit = 20,
+  }) async {
+    final query = _db.select(_db.transactions)
+      ..where((t) => t.deletedAt.isNull())
+      ..orderBy([
+        (t) => OrderingTerm(expression: t.occurredAt, mode: OrderingMode.desc),
+      ])
+      ..limit(limit);
+
+    if (from != null) {
+      query.where((t) => t.occurredAt.isBiggerOrEqualValue(startOfDay(from)));
+    }
+    if (to != null) {
+      query.where((t) => t.occurredAt.isSmallerOrEqualValue(endOfDay(to)));
+    }
+    if (kind != null) query.where((t) => t.kind.equalsValue(kind));
+    if (categoryId != null) {
+      query.where((t) => t.categoryId.equals(categoryId));
+    }
+    if (accountId != null) {
+      query.where(
+        (t) => t.accountId.equals(accountId) | t.toAccountId.equals(accountId),
+      );
+    }
+    final payeeText = payee?.trim();
+    if (payeeText != null && payeeText.isNotEmpty) {
+      query.where((t) => t.payee.like('%$payeeText%'));
+    }
+    final trimmed = keyword?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      query.where(
+        (t) => t.payee.like('%$trimmed%') | t.note.like('%$trimmed%'),
+      );
+    }
+    return query.get();
+  }
+
   /// 未删除分类的一次性读取（供 AI 工具使用）。
   Future<List<Category>> categoriesOnce({TxnKind? kind}) async {
     final query = _db.select(_db.categories)

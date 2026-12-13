@@ -8,12 +8,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/async_x.dart';
-import '../../data/ai/deepseek_client.dart';
+import '../../core/utils.dart';
 import '../../data/ai_pending_repository.dart';
 import '../../data/db/database.dart';
-import '../../data/providers.dart';
+import 'ai_config_dialog.dart';
 import 'ai_providers.dart';
-import 'api_key_sheet.dart';
 import 'assistant_name_dialog.dart';
 import 'markdown_message.dart';
 import 'speech_input.dart';
@@ -50,6 +49,9 @@ class _AiPageState extends ConsumerState<AiPage> {
   /// 正在流式接收的助手回复；为 null 表示当前没有进行中的回复。
   String? _draft;
 
+  /// 列表已滚离底部较远：此时显示「回到底部」悬浮按钮。
+  bool _showJumpToBottom = false;
+
   /// 按住说话：长按输入框开始录音。
   bool _holdActive = false;
   bool _recording = false;
@@ -64,6 +66,7 @@ class _AiPageState extends ConsumerState<AiPage> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_onScroll);
     // 进页面时先试着把离线队列补做掉
     WidgetsBinding.instance.addPostFrameCallback((_) => _replayQueue());
   }
@@ -73,9 +76,20 @@ class _AiPageState extends ConsumerState<AiPage> {
     if (_recording) {
       unawaited(_speech?.cancel() ?? Future<void>.value());
     }
+    _scroll.removeListener(_onScroll);
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// 滚离底部超过一屏距离时露出「回到底部」，回到附近再收起。
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    final away = position.maxScrollExtent - position.pixels > 160;
+    if (away != _showJumpToBottom) {
+      setState(() => _showJumpToBottom = away);
+    }
   }
 
   @override
@@ -127,53 +141,162 @@ class _AiPageState extends ConsumerState<AiPage> {
             onPressed: () => openReceiptImport(context, ref),
           ),
           IconButton(
-            tooltip: 'API Key',
+            tooltip: 'AI 服务配置',
             icon: const Icon(Icons.vpn_key_outlined),
-            onPressed: () => _openKey(configured),
+            onPressed: _openConfig,
           ),
         ],
       ),
       drawer: Drawer(child: _buildSessionDrawer(sessions)),
       body: Column(
         children: [
-          if (!configured)
-            MaterialBanner(
-              content: const Text('未配置 DeepSeek API Key，将用本地规则兜底记账'),
-              leading: const Icon(Icons.info_outline),
-              actions: [
-                TextButton(
-                  onPressed: () => _openKey(configured),
-                  child: const Text('去配置'),
+          if (!configured) _buildConfigHint(),
+          if (pending.isNotEmpty) _buildPendingBanner(pending),
+          Expanded(
+            child: Stack(
+              children: [
+                Positioned.fill(child: _buildMessages()),
+                Positioned(
+                  right: 12,
+                  bottom: 10,
+                  child: IgnorePointer(
+                    ignoring: !_showJumpToBottom,
+                    child: AnimatedOpacity(
+                      opacity: _showJumpToBottom ? 1 : 0,
+                      duration: const Duration(milliseconds: 160),
+                      child: FloatingActionButton.small(
+                        heroTag: null,
+                        tooltip: '回到底部',
+                        onPressed: () => _scrollToEnd(force: true),
+                        child: const Icon(Icons.arrow_downward),
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
-          if (pending.isNotEmpty) _buildPendingBanner(pending),
-          Expanded(child: _buildMessages()),
+          ),
           _buildComposer(),
         ],
       ),
     );
   }
 
+  /// 未配置服务时的紧凑提示条，替代占满两行的 MaterialBanner。
+  Widget _buildConfigHint() {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.6),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+        child: Row(
+          children: [
+            Icon(
+              Icons.info_outline,
+              size: 16,
+              color: theme.colorScheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                '未配置 AI 服务，将用本地规则兜底记账',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSecondaryContainer,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: _openConfig,
+              style: TextButton.styleFrom(
+                foregroundColor: theme.colorScheme.onSecondaryContainer,
+                visualDensity: VisualDensity.compact,
+                minimumSize: const Size(0, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              child: const Text('去配置'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildSessionDrawer(List<ChatSession> sessions) {
+    final theme = Theme.of(context);
     return SafeArea(
       child: Column(
         children: [
-          ListTile(
-            leading: const Icon(Icons.add),
-            title: const Text('新会话'),
-            onTap: () {
-              setState(() {
-                _sessionId = null;
-                _startingNew = true;
-              });
-              Navigator.of(context).pop();
-            },
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        theme.colorScheme.primary,
+                        theme.colorScheme.tertiary,
+                      ],
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.auto_awesome,
+                    size: 18,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('对话记录', style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 2),
+                      Text(
+                        sessions.isEmpty ? '还没有会话' : '${sessions.length} 个会话',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            child: FilledButton.tonalIcon(
+              onPressed: _startNewSession,
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('新会话'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+              ),
+            ),
           ),
           const Divider(height: 1),
           Expanded(
             child: sessions.isEmpty
-                ? const Center(child: Text('还没有会话'))
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Text(
+                        '还没有会话，点上面的按钮开始第一次对话',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.outline,
+                        ),
+                      ),
+                    ),
+                  )
                 : ListView.builder(
                     itemCount: sessions.length,
                     itemBuilder: (context, index) {
@@ -187,15 +310,9 @@ class _AiPageState extends ConsumerState<AiPage> {
                         subtitle: Text(formatShortDate(session.createdAt)),
                         selected: session.id == _sessionId,
                         trailing: IconButton(
+                          tooltip: '删除会话',
                           icon: const Icon(Icons.delete_outline, size: 18),
-                          onPressed: () async {
-                            await ref
-                                .read(aiRepositoryProvider)
-                                .deleteSession(session.id);
-                            if (_sessionId == session.id) {
-                              setState(() => _sessionId = null);
-                            }
-                          },
+                          onPressed: () => _deleteSession(session),
                         ),
                         onTap: () {
                           setState(() {
@@ -213,6 +330,42 @@ class _AiPageState extends ConsumerState<AiPage> {
     );
   }
 
+  void _startNewSession() {
+    setState(() {
+      _sessionId = null;
+      _startingNew = true;
+      _draft = null;
+    });
+    Navigator.of(context).pop();
+  }
+
+  Future<void> _deleteSession(ChatSession session) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('删除这个会话？'),
+        content: Text('「${session.title}」的聊天记录会一起删除，且无法恢复。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await ref.read(aiRepositoryProvider).deleteSession(session.id);
+    if (!mounted) return;
+    if (_sessionId == session.id) {
+      setState(() => _sessionId = null);
+    }
+  }
+
   Widget _buildMessages() {
     final sessionId = _sessionId;
     final messages = sessionId == null
@@ -223,16 +376,67 @@ class _AiPageState extends ConsumerState<AiPage> {
 
     if (draft == null && messages.isEmpty) return _buildWelcome();
 
-    return ListView.builder(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(18, 18, 18, 24),
-      itemCount: messages.length + (draft == null ? 0 : 1),
-      itemBuilder: (context, index) {
-        if (index < messages.length) {
-          return _bubble(messages[index], messages);
-        }
-        return _draftBubble(draft);
-      },
+    // 扁平成「日期标签 / 消息 / 待接收气泡」的序列，方便跨天插分隔。
+    final rows = <Object>[];
+    DateTime? day;
+    for (final message in messages) {
+      final messageDay = startOfDay(message.createdAt);
+      if (messageDay != day) {
+        rows.add(messageDay);
+        day = messageDay;
+      }
+      rows.add(message);
+    }
+    if (draft != null) rows.add(draft);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      // 点空白处收起键盘，方便看完整回复
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: ListView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+        itemCount: rows.length,
+        itemBuilder: (context, index) {
+          final row = rows[index];
+          if (row is DateTime) return _buildDayLabel(row);
+          if (row is ChatMessage) return _bubble(row, messages);
+          return _draftBubble(draft);
+        },
+      ),
+    );
+  }
+
+  Widget _buildDayLabel(DateTime day) {
+    final theme = Theme.of(context);
+    final today = startOfDay(DateTime.now());
+    final days = today.difference(day).inDays;
+    final label = switch (days) {
+      0 => '今天',
+      1 => '昨天',
+      _ => formatMonthDayWeekday(day),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 12),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.5,
+            ),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 11,
+              color: theme.colorScheme.outline,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -265,8 +469,10 @@ class _AiPageState extends ConsumerState<AiPage> {
           Text('你好，我是$name', style: theme.textTheme.headlineSmall),
           const SizedBox(height: 10),
           Text(
-            '记账、转账、账户与预算、体重围度运动、背单词，说一声我就能直接帮你操作。\n'
-            '没网或没配 Key 时会自动切到本地规则记账。',
+            '记账、转账、账户预算、体重围度运动、背单词、翻回收站、换主题色，'
+            '说一声我就能直接帮你操作。\n'
+            '没网或没配 Key 时会自动切到本地规则记账。\n'
+            '长按任意一条消息可以复制。',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.outline,
@@ -304,61 +510,48 @@ class _AiPageState extends ConsumerState<AiPage> {
     final theme = Theme.of(context);
 
     // 豆包式布局：用户消息是右侧蓝色气泡，助手回复直接平铺在背景上。
+    // 复制等操作统一收进长按菜单，避免每条消息下面挂一行按钮。
     if (message.role == 'user') {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: GestureDetector(
-              onLongPress: () => _showMessageActions(message, all),
-              child: Container(
-                margin: const EdgeInsets.only(bottom: 4),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 11,
-                ),
-                constraints: BoxConstraints(
-                  maxWidth: MediaQuery.of(context).size.width * 0.76,
-                ),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(20),
-                    topRight: Radius.circular(20),
-                    bottomLeft: Radius.circular(20),
-                    bottomRight: Radius.circular(6),
-                  ),
-                ),
-                child: Text(
-                  message.content,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onPrimary,
-                    height: 1.45,
-                  ),
-                ),
+      return Align(
+        alignment: Alignment.centerRight,
+        child: GestureDetector(
+          onLongPress: () => _showMessageActions(message, all),
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.76,
+            ),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
+                bottomLeft: Radius.circular(20),
+                bottomRight: Radius.circular(6),
+              ),
+            ),
+            child: Text(
+              message.content,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onPrimary,
+                height: 1.45,
               ),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: _MessageActionRow(onCopy: () => _copyText(message.content)),
-          ),
-        ],
+        ),
       );
     }
 
     return GestureDetector(
+      // 整条回复的横向空白也能唤起长按菜单，短回复更好按。
+      behavior: HitTestBehavior.opaque,
       onLongPress: () => _showMessageActions(message, all),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MarkdownMessage(data: message.content),
-            const SizedBox(height: 6),
-            _MessageActionRow(onCopy: () => _copyText(message.content)),
-          ],
+        margin: const EdgeInsets.only(bottom: 18),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: MarkdownMessage(data: message.content),
         ),
       ),
     );
@@ -396,13 +589,6 @@ class _AiPageState extends ConsumerState<AiPage> {
         ],
       ),
     );
-  }
-
-  Future<void> _copyText(String text) async {
-    await Clipboard.setData(ClipboardData(text: text));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('已复制到剪贴板')));
   }
 
   Future<void> _showMessageActions(
@@ -532,18 +718,27 @@ class _AiPageState extends ConsumerState<AiPage> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _sending ? null : () => _send(),
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send),
+                  // 输入框为空时发送按钮置灰，明确「先打字或按住说话」。
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _input,
+                    builder: (context, value, _) {
+                      final canSend = !_sending && value.text.trim().isNotEmpty;
+                      return IconButton.filled(
+                        onPressed: canSend ? () => _send() : null,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        icon: _sending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.send),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -599,17 +794,17 @@ class _AiPageState extends ConsumerState<AiPage> {
       _sending = true;
       _draft = '';
     });
+    // 自己发的消息一定滚到最新，即使刚才在翻历史
+    _scrollToEnd(force: true, animate: false);
 
     var usedLocalRules = false;
     try {
       var sessionId = _sessionId;
       if (sessionId == null) {
+        final config = await service.config();
         final session = await ref
             .read(aiRepositoryProvider)
-            .createSession(
-              title: service.titleFrom(text),
-              model: DeepSeekClient.textModel,
-            );
+            .createSession(title: service.titleFrom(text), model: config.model);
         sessionId = session.id;
         _sessionId = sessionId;
         _startingNew = false;
@@ -806,21 +1001,15 @@ class _AiPageState extends ConsumerState<AiPage> {
     );
   }
 
-  Future<void> _openKey(bool configured) async {
-    final key = configured
-        ? await ref.read(securityStoreProvider).readApiKey()
-        : null;
-    if (!mounted) return;
-    await openApiKeyDialog(context, currentKey: key);
-  }
+  Future<void> _openConfig() => openAiConfigDialog(context);
 
-  void _scrollToEnd({bool animate = true}) {
+  void _scrollToEnd({bool animate = true, bool force = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_scroll.hasClients) return;
       final target = _scroll.position.maxScrollExtent;
-      // 用户往上翻看历史时不要把他拽回底部
+      // 用户往上翻看历史时不要把他拽回底部；主动发送或点「回到底部」时例外。
       final nearBottom = _scroll.position.pixels >= target - 120;
-      if (!nearBottom) return;
+      if (!force && !nearBottom) return;
       if (animate) {
         _scroll.animateTo(
           target,
@@ -1033,35 +1222,6 @@ class _SuggestionChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// 消息下方的轻量操作栏（目前提供复制），用户与助手消息共用。
-class _MessageActionRow extends StatelessWidget {
-  const _MessageActionRow({required this.onCopy});
-
-  final VoidCallback onCopy;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextButton.icon(
-          onPressed: onCopy,
-          icon: const Icon(Icons.copy_outlined, size: 15),
-          label: const Text('复制'),
-          style: TextButton.styleFrom(
-            foregroundColor: theme.colorScheme.outline,
-            textStyle: theme.textTheme.labelSmall,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            minimumSize: const Size(0, 28),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -8,9 +8,16 @@ abstract final class SettingKeys {
   static const themeMode = 'theme_mode';
   static const lastBackupAt = 'last_backup_at';
   static const defaultAccountId = 'default_account_id';
-  static const deepseekApiKey = 'deepseek_api_key';
-  static const deepseekModel = 'deepseek_model';
   static const heightCm = 'height_cm';
+
+  /// AI 服务的 Base URL（OpenAI 兼容接口），未设置时用 DeepSeek。
+  static const aiBaseUrl = 'ai_base_url';
+
+  /// 文本对话模型名，未设置时用 `deepseek-chat`。
+  static const aiModel = 'ai_model';
+
+  /// 识图模型名；留空时按 Base URL 推断。
+  static const aiVisionModel = 'ai_vision_model';
 
   /// 用户给 AI 助手起的名字；未设置时用默认名「小朝」。
   static const assistantName = 'assistant_name';

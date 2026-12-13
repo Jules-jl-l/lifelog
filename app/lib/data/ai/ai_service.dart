@@ -14,10 +14,12 @@ import '../ai_repository.dart';
 import '../db/database.dart';
 import '../finance_repository.dart';
 import '../health_repository.dart';
+import '../recycle_bin_repository.dart';
 import '../security_store.dart';
 import '../settings_repository.dart';
 import '../study_repository.dart';
-import 'deepseek_client.dart';
+import 'ai_client.dart';
+import 'ai_config.dart';
 import 'local_intent.dart';
 import 'toolset.dart';
 
@@ -30,19 +32,39 @@ const _writeToolNames = <String>{
   'create_transfer',
   'create_account',
   'delete_account',
+  'update_account',
+  'set_investment_value',
+  'create_category',
+  'update_category',
+  'delete_category',
   'set_budget',
+  'delete_budget',
+  'update_transaction',
+  'delete_transaction',
   'create_weight_record',
   'create_measure_record',
   'create_workout_record',
+  'update_health_record',
+  'delete_health_record',
   'set_height',
   'add_study_word',
+  'update_study_word',
+  'delete_study_word',
+  'create_wordbook',
+  'delete_wordbook',
+  'start_study_timer',
+  'stop_study_timer',
+  'restore_recycle_item',
+  'set_theme_accent',
+  'rename_assistant',
 };
 
 /// 用户这句话是否在要求写数据（而不是查询）。
 ///
 /// 只用于兜底校验：命中后若模型没有调用任何工具，会补一轮强制提示。
 final _writeIntentPattern = RegExp(
-  r'(记录|记一下|记下|帮我记|记好|记账|添加|新增|加入|加到|设置|设为|改成|存入|转到|转给|转账|新建|创建|删除|删掉|删了|移除)'
+  r'(记录|记一下|记下|帮我记|记好|记账|添加|新增|加入|加到|设置|设为|改成|换成|修改|删除|删掉|删了|移除|恢复|重命名|改名|清空)'
+  r'|(存入|转到|转给|转账|新建|创建|开始计时|结束计时|停止计时)'
   r'|(预算|身高|体重|围度|腰围|体脂|跑步|运动)[^\d\n]{0,4}\d',
 );
 final _englishWriteVerbPattern = RegExp(
@@ -97,10 +119,11 @@ class AiService {
     required this.study,
     required this.settings,
     required this.security,
+    required this.recycleBin,
     this.defaultAccountId,
   });
 
-  final DeepSeekClient client;
+  final AiApiClient client;
   final AiRepository aiRepository;
   final AiPendingRepository pending;
   final FinanceRepository finance;
@@ -108,6 +131,7 @@ class AiService {
   final StudyRepository study;
   final SettingsRepository settings;
   final SecurityStore security;
+  final RecycleBinRepository recycleBin;
   final String? defaultAccountId;
 
   ToolContext get _toolContext => ToolContext(
@@ -115,6 +139,7 @@ class AiService {
         health: health,
         study: study,
         settings: settings,
+        recycleBin: recycleBin,
         defaultAccountId: defaultAccountId,
       );
 
@@ -125,6 +150,19 @@ class AiService {
   }
 
   Future<String?> apiKey() => security.readApiKey();
+
+  /// 当前 AI 服务配置：API Key 来自安全存储，其余来自设置。
+  Future<AiConfig> config() async {
+    final values = <String, String?>{
+      SettingKeys.aiBaseUrl: await settings.get(SettingKeys.aiBaseUrl),
+      SettingKeys.aiModel: await settings.get(SettingKeys.aiModel),
+      SettingKeys.aiVisionModel: await settings.get(SettingKeys.aiVisionModel),
+    };
+    return AiConfig.fromSettings(
+      values: values,
+      apiKey: await security.readApiKey(),
+    );
+  }
 
   /// 用首条消息生成会话标题。
   String titleFrom(String text) {
@@ -172,14 +210,10 @@ class AiService {
       );
     }
 
-    final key = await security.readApiKey();
-    if (key == null || key.isEmpty) {
+    final config = await this.config();
+    if (!config.hasKey) {
       yield AiChunk(
-        reply: await _localFallback(
-          sessionId,
-          userText,
-          '还没有配置 DeepSeek API Key',
-        ),
+        reply: await _localFallback(sessionId, userText, '还没有配置 AI 服务'),
       );
       return;
     }
@@ -209,7 +243,7 @@ class AiService {
         final calls = <ToolCall>[];
 
         await for (final chunk in client.streamChat(
-          apiKey: key,
+          config: config,
           messages: messages,
           tools: aiToolSpecs,
         )) {
@@ -296,7 +330,7 @@ class AiService {
         content: content,
       );
       yield AiChunk(reply: AiReply(content: content));
-    } on DeepSeekException catch (error) {
+    } on AiApiException catch (error) {
       // 网络/凭据类失败：简单指令用本地规则先记上，记不了就排队等联网重放
       yield AiChunk(
         reply: await _localFallback(
@@ -331,12 +365,12 @@ class AiService {
 
       final content = queued == null
           ? '$reason。\n'
-              '本地规则也没能从这句话里识别出记账信息。\n'
-              '可以试试「午饭 30」「打车 15」「工资到账 8000」这类说法；'
-              '联网后在「我的 → DeepSeek API Key」配置 Key 即可使用完整能力。'
+                '本地规则也没能从这句话里识别出记账信息。\n'
+                '可以试试「午饭 30」「打车 15」「工资到账 8000」这类说法；'
+                '联网后在「我的 → AI 服务配置」填好 Base URL、API Key 与模型名即可使用完整能力。'
           : '$reason。\n'
-              '这句话已排进离线队列，联网后在 AI 页点「重放」会自动补答'
-              '（下次成功发消息时也会自动重放）。';
+                '这句话已排进离线队列，联网后在 AI 页点「重放」会自动补答'
+                '（下次成功发消息时也会自动重放）。';
 
       await aiRepository.addMessage(
         sessionId: sessionId,
@@ -357,7 +391,8 @@ class AiService {
       source: TxnSource.ai,
     );
 
-    final content = '已用本地规则记账：'
+    final content =
+        '已用本地规则记账：'
         '${parsed.kind.label} ¥${formatCents(parsed.amount)}'
         '${parsed.categoryName == null ? '' : ' · ${parsed.categoryName}'}'
         '${parsed.payee == null ? '' : ' · ${parsed.payee}'}\n'
@@ -387,18 +422,29 @@ class AiService {
     final name = await assistantName();
     return '你叫「$name」，是朝夕册（LifeLog）里用户的私人生活助手，能直接操作 App 里的全部功能。\n'
         '你的能力：\n'
-        '- 财务：记收入/支出（可指定账户、分类、商户、备注、时间）、账户间转账、查日/周/月/年收支与分类占比、'
-        '新建账户、查账户余额与总资产、查看分类、设置和查询月度总预算与分类预算。\n'
-        '- 健康：记录体重体脂、身体围度（胸围/腰围/臀围等）、运动，查询一段时间的体重/BMI/围度/运动汇总，设置身高。\n'
-        '- 学习：查询今日待复习与待学新词数量、最近 30 天学习情况，往词库里添加单词。\n'
+        '- 财务：记收入/支出（可指定账户、分类、商户、备注、时间）、账户间转账、'
+        '查日/周/月/年收支与分类占比、查流水明细、修改和删除流水；'
+        '新建/修改/删除账户、更新投资市值、查账户余额与总资产、查净资产历史；'
+        '查看、新建、删除分类；设置、查询、删除月度总预算与分类预算。\n'
+        '- 健康：记录体重体脂、身体围度（胸围/腰围/臀围等）、运动；查汇总与明细记录、'
+        '修改和删除某条记录；设置身高。\n'
+        '- 学习：查今日待复习与待学新词、最近 30 天学习情况与词库；'
+        '添加、修改、删除单词；新建词库；开始/结束学习计时。\n'
+        '- 回收站：列出最近删除的内容并恢复。\n'
+        '- 设置：切换主题色、给自己改名。\n'
         '规则：\n'
         '1. 任何涉及数据的问题都要先调用对应工具，依据真实结果回答，绝不编造数字；需要多个信息时可以连续调用多个工具。\n'
-        '2. 用户提到账户时用账户名或银行卡后四位匹配；匹配不到就先 list_accounts，仍然不确定要主动询问，不要乱猜。\n'
+        '2. 用户提到账户、分类、单词时按名称匹配；匹配不到就先查（list_accounts / list_categories / query_study_words），'
+        '仍然不确定要主动询问，不要乱猜。\n'
         '3. 金额单位元、体重千克、围度和身高厘米；信息不全时省略可选参数即可，不要臆测。\n'
         '4. 记账、转账、建账户、设预算、记健康数据、加单词这类写操作直接执行，不用二次确认，但回复里说清做了什么；'
         '没有调用工具、或工具返回 ok=false 时，绝不能声称已经完成；'
         '工具返回 ok=false 时，把错误原因用人话告诉用户并给出可行建议。\n'
-        '5. 用中文回答，口语化、简洁，一般不超过 3 句话；合适时主动给一句简短建议，像朋友一样自然。\n'
-        '6. 当前时间：${formatDateTime(DateTime.now())}';
+        '5. 修改和删除前先确认对象：优先用 query_transactions / query_health_records / query_study_words 拿到 id；'
+        '用户说法模糊、或可能匹配到多条时，先说清要改/删哪一条再动手，不要批量删除。'
+        '删除的内容都在回收站里，可以告知用户能恢复。\n'
+        '6. 用户只是问「我现在有多少钱」「这个月花了多少」这类问题时只查询，不要顺手记账或改数据。\n'
+        '7. 用中文回答，口语化、简洁，一般不超过 3 句话；合适时主动给一句简短建议，像朋友一样自然。\n'
+        '8. 当前时间：${formatDateTime(DateTime.now())}';
   }
 }

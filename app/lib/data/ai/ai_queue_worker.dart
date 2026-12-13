@@ -5,9 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../ai_pending_repository.dart';
-import '../security_store.dart';
+import 'ai_client.dart';
+import 'ai_config.dart';
 import 'ai_service.dart';
-import 'deepseek_client.dart';
 import 'image_draft.dart';
 
 /// 一轮重放的结果。
@@ -42,21 +42,19 @@ class AiQueueWorker {
     required this.pending,
     required this.ai,
     required this.client,
-    required this.security,
   });
 
   final AiPendingRepository pending;
   final AiService ai;
-  final DeepSeekClient client;
-  final SecurityStore security;
+  final AiApiClient client;
 
   /// 重放全部待办任务。
   ///
   /// 一旦遇到网络或凭据类错误就中止本轮 —— 后续任务必然同样失败，
   /// 剩下的任务保持「待联网」，等下次触发再试。
   Future<ReplayReport> replayAll() async {
-    final apiKey = await security.readApiKey();
-    if (apiKey == null || apiKey.isEmpty) return const ReplayReport();
+    final config = await ai.config();
+    if (!config.hasKey) return const ReplayReport();
 
     final tasks = await pending.openTasks();
     var succeeded = 0;
@@ -76,10 +74,10 @@ class AiQueueWorker {
             await pending.markStatus(task.id, PendingTaskStatus.done);
             succeeded++;
           case PendingTaskType.vision:
-            await _replayVision(task, apiKey);
+            await _replayVision(task, config);
             awaiting++;
         }
-      } on DeepSeekException catch (error) {
+      } on AiApiException catch (error) {
         await pending.markStatus(
           task.id,
           PendingTaskStatus.failed,
@@ -121,7 +119,7 @@ class AiQueueWorker {
     );
   }
 
-  Future<void> _replayVision(PendingTask task, String apiKey) async {
+  Future<void> _replayVision(PendingTask task, AiConfig config) async {
     final path = task.imagePath;
     if (path == null) throw StateError('队列任务缺少截图文件');
 
@@ -132,7 +130,7 @@ class AiQueueWorker {
     final mimeType = task.payload['mimeType'] as String? ?? 'image/jpeg';
 
     final raw = await client.extractFromImage(
-      apiKey: apiKey,
+      config: config,
       imageBytes: bytes,
       mimeType: mimeType,
       instruction: imageExtractionInstruction,

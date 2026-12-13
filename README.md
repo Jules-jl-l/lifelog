@@ -4,7 +4,7 @@
 
 **数据全部存在手机本地**，除 AI 对话与识图外，所有功能完全离线可用。
 
-> 当前版本：**v0.6.1**（`pubspec.yaml`：`0.6.1+5`）
+> 当前版本：**v0.6.2**（`pubspec.yaml`：`0.6.2+6`）
 > 产品与技术方案见 [docs/技术方案.md](docs/技术方案.md)；
 > 当前完成度、已知限制与交接说明见 [docs/项目进度.md](docs/项目进度.md)。
 
@@ -15,7 +15,7 @@
 | 财务管理 | 分类记账、转账、**资产 / 投资 / 负债三类账户**与净资产、投资市值与盈亏、月度预算、**周 / 月 / 年账单**（横滑周期条）、**金额计算器**、**资产历史统计**、**分类历史常用**、收支趋势、**收支排行 / 分类占比（一键切换）**、流水筛选、**支付截图识图记账** |
 | 健康管理 | 体重 / 体脂、**六项围度一次录入**（综合 2×3 视图 + 雷达图 / 六线对比）、运动记录（**小时 + 分钟**）、周 / 月 / 年趋势对比、BMI |
 | 外语学习 | **学习时长计时与周 / 月 / 年统计**；**英语学习子模块**：CET-4 / CET-6 / 考研英语 / IT 行业必备词汇四本词库（共 13,775 词）、SRS 背词、**看释义拼写 / 听音拼写测验**、词库批量导入、TTS 发音、英语学习统计 |
-| AI 助手 | 「小朝」多轮对话、流式输出、Markdown 渲染、**按住说话（松手直接发送）**、17 个 Function Calling 工具读写本地数据（含删除账户）、识图草稿、用户与助手消息均可复制 |
+| AI 助手 | 「小朝」多轮对话、流式输出、Markdown 渲染、**按住说话（松手直接发送）**、**41 个 Function Calling 工具**覆盖记账 / 账户 / 预算 / 健康 / 词库 / 回收站 / 主题设置（含查改删流水与投资市值）、识图草稿、长按复制对话 |
 | 外观 | 6 种主题色（晨绿 / 海蓝 / 靛紫 / 暖橙 / 玫红 / 青碧），即时生效并持久化，跟随系统深色模式 |
 | 安全与备份 | PIN / 指纹解锁、启动免 PIN、AES-256-GCM 加密备份包导出导入 |
 | 数据管理 | **数据空间**（真实数据与测试数据各自独立、随时切换）、**回收站**（恢复 / 彻底删除 / 清空，词库级联）、**CSV 导出**（流水 / 体重 / 围度 / 运动 / 学习 / 测验） |
@@ -60,7 +60,7 @@ iOS **不提供预编译安装包**。受 Apple 签名机制限制，`.app` / `.
 - **本地存储**：Drift（SQLite），无服务端、无账号体系
 - **状态管理**：Riverpod 3（导航使用原生 Navigator）
 - **图表**：fl_chart；**Markdown**：flutter_markdown_plus；**语音**：speech_to_text
-- **AI**：DeepSeek 直连（`deepseek-chat` 文本 + `deepseek-flash` 识图）
+- **AI**：任意 OpenAI 兼容接口直连，App 内可配置 **Base URL / API Key / 模型名**（默认 DeepSeek：`deepseek-chat` 文本 + `deepseek-flash` 识图）
 - **隐私**：PIN / 指纹（local_auth）+ 加密备份包（AES-256-GCM + PBKDF2）
 
 ## 目录结构
@@ -98,7 +98,7 @@ LifeLog/
 | JDK | 17（不要用 8） | `D:\apps\Java\jdk-17` |
 | Android SDK | 含 `cmdline-tools` + platform + build-tools | SDK 37.0.0 |
 
-当前状态：`flutter analyze` 无告警，322 个自动化测试通过（测试代码在本地 `testcases/`，不随仓库发布）。
+当前状态：`flutter analyze` 无告警，354 个自动化测试通过（测试代码在本地 `testcases/`，不随仓库发布）。
 
 ### 国内网络下的两个必要适配
 
@@ -131,8 +131,19 @@ $snap = "D:\apps\flutter\bin\cache\flutter_tools.snapshot"
 & $dart $snap build apk --release --target-platform android-x64
 ```
 
-首次运行后，进入「我的 → DeepSeek API Key」填写自己的 **DeepSeek API Key**
-（只存本机 Android Keystore / iOS Keychain，不写入代码、不进入仓库）。未配置时 AI 降级为本地规则记账。
+首次运行后，进入「我的 → AI 服务配置」填写 **Base URL、API Key 与模型名**
+（Key 只存本机 Android Keystore / iOS Keychain，不写入代码、不进入仓库）。未配置时 AI 降级为本地规则记账。
+
+| 服务 | Base URL | 模型示例 |
+|---|---|---|
+| DeepSeek（默认） | `https://api.deepseek.com` | `deepseek-chat` / 识图 `deepseek-flash` |
+| OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` / 识图 `gpt-4o` |
+| 硅基流动 | `https://api.siliconflow.cn/v1` | `Qwen/Qwen2.5-72B-Instruct` |
+| 通义千问（兼容模式） | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` |
+| 本地 Ollama | `http://<电脑IP>:11434/v1` | `qwen2.5` |
+
+- Base URL 填到版本路径即可，客户端会自动补 `/chat/completions`
+- 识图模型可留空：DeepSeek 回落到 `deepseek-flash`，其他服务复用对话模型
 
 ### 打包说明
 
@@ -201,7 +212,7 @@ Get-Process dart, flutter_tester -ErrorAction SilentlyContinue | Stop-Process -F
 
 仓库中**不包含任何真实凭据与个人数据**：
 
-- DeepSeek API Key 由使用者在 App 内自行填写，存 `flutter_secure_storage`（Android Keystore / iOS Keychain）
+- API Key 由使用者在 App 内自行填写，存 `flutter_secure_storage`（Android Keystore / iOS Keychain）
 - 签名文件（`*.jks` / `*.keystore` / `key.properties`）、`.env`、本地数据库与备份包均已排除
 - 测试用例与截图（`testcases/`、`.verify/`）仅在本地保留，不进入仓库
 - 提交前由 `pre-commit` 钩子运行 `scripts/scan_secrets.py` 拦截疑似真实密钥：
@@ -213,6 +224,14 @@ Get-Process dart, flutter_tester -ErrorAction SilentlyContinue | Stop-Process -F
 - 若密钥曾进入历史提交，请**立即到服务商后台轮换该 Key**，再用 `git filter-repo` 清理历史
 
 ## 历史变更
+
+### v0.6.2（2026-12-13）
+
+- AI 助手从「只能用于 DeepSeek」改为**任意 OpenAI 兼容接口**：App 内可配置 Base URL、API Key、对话模型与识图模型
+- 新增「AI 服务配置」弹窗（替换原「DeepSeek API Key」）：支持 OpenAI、硅基流动、通义千问、本地 Ollama / vLLM 等；Base URL 会自动补 `/chat/completions`
+- 报错提示带上当前服务域名，并区分 401/403、402、404（模型名或地址错误）与超时 / 连不上
+- 移除首页底部「当前数据空间」提示条，数据空间入口统一放在「我的 → 数据空间」
+- 版本号 `0.6.2+6`，345 个自动化测试通过
 
 ### v0.6.1（2026-11-29）
 
@@ -291,12 +310,13 @@ Get-Process dart, flutter_tester -ErrorAction SilentlyContinue | Stop-Process -F
 | **v0.4.0** | 历史版本 | 财务计算键盘、资产历史统计、分类历史常用、六项围度一次录入与颈围下线、运动时长小时+分钟、学习时长计时与英语学习子模块、平均值口径修复；schema v6；322 个自动化测试通过 |
 | **v0.4.1** | 历史版本 | 修复资产历史图表 Y 轴刻度不均匀 / 被裁切，大额金额使用「万」缩写；无数据周期不再显示在 X 轴；322 个自动化测试通过 |
 | **v0.5.0** | 历史版本 | 大数值完整显示、资产历史只显示有记录周期、全部趋势图可点选、流水按日分组统计与账户/商户/备注/日期筛选、系统控件中文化；329 个自动化测试通过 |
-| **v0.6.1** | 当前版本 | 趋势图点选改为常驻竖线、分类占比并入收支排行并可切换、饼图图例点击高亮；336 个自动化测试通过 |
+| **v0.6.1** | 历史版本 | 趋势图点选改为常驻竖线、分类占比并入收支排行并可切换、饼图图例点击高亮；336 个自动化测试通过 |
+| **v0.6.2** | 当前版本 | AI 服务可配置（Base URL / API Key / 对话模型 / 识图模型，支持任意 OpenAI 兼容接口）、移除底部数据空间提示条；345 个自动化测试通过 |
 | **v0.6.0** | 历史版本 | 数据空间（真实 / 测试数据独立、复制、切换、重命名、删除）、记一笔精确到日、收支趋势平均值虚线；336 个自动化测试通过 |
 | **iOS 真机验证** | 待进行 | `app/ios` 工程、权限文案、品牌图标、Podfile（iOS 15.0）已就绪；需 macOS + Xcode 构建并在 iPhone / iPad 上验证 |
 | 后续 | 计划 | iOS 真机验证、ARM64 真机包验证 |
 
-> 版本号以 `app/pubspec.yaml` 的 `version` 为准，当前为 `0.6.1+5`（显示版本 v0.6.1，构建号 5）。
+> 版本号以 `app/pubspec.yaml` 的 `version` 为准，当前为 `0.6.2+6`（显示版本 v0.6.2，构建号 6）。
 
 ## 许可证
 

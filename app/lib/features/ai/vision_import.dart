@@ -14,7 +14,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/async_x.dart';
 import '../../core/utils.dart';
-import '../../data/ai/deepseek_client.dart';
+import '../../data/ai/ai_client.dart';
 import '../../data/ai/image_draft.dart';
 import '../../data/ai/receipt_draft.dart';
 import '../../data/ai_pending_repository.dart';
@@ -22,15 +22,15 @@ import '../../data/db/database.dart';
 import '../../data/health_stats.dart';
 import '../../data/providers.dart';
 import '../finance/finance_providers.dart';
+import 'ai_config_dialog.dart';
 import 'ai_providers.dart';
-import 'api_key_sheet.dart';
 
 /// 入口：选图 → 自动识别并给出确认表单。
 Future<void> openReceiptImport(BuildContext context, WidgetRef ref) async {
-  final key = await ref.read(securityStoreProvider).readApiKey();
-  if (key == null || key.isEmpty) {
+  final config = await ref.read(aiServiceProvider).config();
+  if (!config.hasKey) {
     if (!context.mounted) return;
-    await openApiKeyDialog(context, currentKey: key);
+    await openAiConfigDialog(context);
     return;
   }
 
@@ -51,7 +51,7 @@ Future<void> openReceiptImport(BuildContext context, WidgetRef ref) async {
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => _ImageSheet(
-      apiKey: key,
+      config: config,
       imageBytes: bytes,
       mimeType: mimeType,
     ),
@@ -105,12 +105,12 @@ Future<void> openPendingReceipt(
 
 class _ImageSheet extends ConsumerStatefulWidget {
   const _ImageSheet({
-    required this.apiKey,
+    required this.config,
     required this.imageBytes,
     required this.mimeType,
   });
 
-  final String apiKey;
+  final AiConfig config;
   final List<int> imageBytes;
   final String mimeType;
 
@@ -132,8 +132,8 @@ class _ImageSheetState extends ConsumerState<_ImageSheet> {
 
   Future<void> _extract() async {
     try {
-      final raw = await ref.read(deepSeekClientProvider).extractFromImage(
-            apiKey: widget.apiKey,
+      final raw = await ref.read(aiClientProvider).extractFromImage(
+            config: widget.config,
             imageBytes: widget.imageBytes,
             mimeType: widget.mimeType,
             instruction: imageExtractionInstruction,
@@ -153,7 +153,7 @@ class _ImageSheetState extends ConsumerState<_ImageSheet> {
         _draft = draft;
         _loading = false;
       });
-    } on DeepSeekException catch (error) {
+    } on AiApiException catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
