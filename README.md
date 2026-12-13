@@ -4,9 +4,10 @@
 
 **数据全部存在手机本地**，除 AI 对话与识图外，所有功能完全离线可用。
 
-> 当前版本：**v0.6.2**（`pubspec.yaml`：`0.6.2+6`）
+> 当前版本：**v0.7.0**（`pubspec.yaml`：`0.7.0+7`）
 > 产品与技术方案见 [docs/技术方案.md](docs/技术方案.md)；
 > 当前完成度、已知限制与交接说明见 [docs/项目进度.md](docs/项目进度.md)。
+> **版本节奏**：每月一个 `x.x`，每季度一个 `x.0`，其余修复走 `x.x.x`；同一条 `x.x` 线只保留最新安装包（发新版时下架旧包，源码 tag 保留）。
 
 ## 功能
 
@@ -29,14 +30,14 @@
 
 | 版本 | 安装包 | 大小 | 说明 |
 |---|---|---|---|
-| **v0.6.2** | [lifelog-v0.6.2.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.2/lifelog-v0.6.2.apk) | 约 70 MB | 当前版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
-| **v0.6.1** | [lifelog-v0.6.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.1/lifelog-v0.6.1.apk) | 约 70 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
-| **v0.6.0** | [lifelog-v0.6.0.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.0/lifelog-v0.6.0.apk) | 约 70 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
+| **v0.7.0** | [lifelog-v0.7.0.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.7.0/lifelog-v0.7.0.apk) | 约 70 MB | 当前版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
+| **v0.6.2** | [lifelog-v0.6.2.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.2/lifelog-v0.6.2.apk) | 约 70 MB | 历史版本（0.6 线最后一版），通用包（arm64-v8a / armeabi-v7a / x86_64） |
 | **v0.5.0** | [lifelog-v0.5.0.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.5.0/lifelog-v0.5.0.apk) | 约 70 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 | **v0.3.1** | [lifelog-v0.3.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.3.1/lifelog-v0.3.1.apk) | 约 67 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 
 - 历史版本同样在 [Releases](https://github.com/Jules-jl-l/lifelog/releases) 页面下载。
-- **v0.3.0 的安装包因语音识别缺陷已下架**，请使用 v0.6.2。
+- **同一条 `x.x` 线只保留最新安装包**：v0.7.0 发布后，v0.6.0 / v0.6.1 的 Release 已下架（保留 0.6 线最后一版 v0.6.2）。
+- **v0.3.0 的安装包因语音识别缺陷已下架**，请使用 v0.7.0。
 - **v0.1.0、v0.4.0、v0.4.1 的 Release 已下架**（v0.1.0 当时未上传 APK，v0.4.0 标题乱码，v0.4.1 未发布）；对应源码仍在 Git 历史与 tag 中。
 - 支持 **Android 7.0（API 24）及以上**；包含三种 ABI，真机与模拟器都能装。
 - 下载后用文件管理器打开安装；首次安装需允许「安装未知来源应用」。
@@ -225,6 +226,15 @@ Get-Process dart, flutter_tester -ErrorAction SilentlyContinue | Stop-Process -F
 
 ## 历史变更
 
+### v0.7.0（2026-12-14）
+
+- 起始版本号调整：按「每月 x.x、每季度 x.0、其余 x.x.x」的节奏发布，本次把已完成的 AI 能力收进 v0.7.0
+- AI 助手支持**任意 OpenAI 兼容接口**：App 内可配置 Base URL、API Key、对话模型与识图模型（DeepSeek / OpenAI / 硅基流动 / 通义千问 / 本地 Ollama 等）
+- AI 助手工具从 17 个扩到 **41 个，覆盖 App 全部功能**：流水明细查询 / 修改 / 删除、账户改名校验、投资市值更新、分类增改删、预算删除、净资产历史、健康记录查改删、单词与词库管理、学习计时、回收站恢复、主题色与助手改名
+- AI 页交互打磨：去掉常驻「复制」行（改长按菜单）、跨天日期分隔、回到底部、点空白收键盘、空输入发送置灰、未配置提示紧凑化、会话抽屉改版与删除二次确认
+- 移除首页底部「当前数据空间」提示条
+- 版本号 `0.7.0+7`，354 个自动化测试通过
+
 ### v0.6.2（2026-12-13）
 
 - AI 助手从「只能用于 DeepSeek」改为**任意 OpenAI 兼容接口**：App 内可配置 Base URL、API Key、对话模型与识图模型
@@ -311,12 +321,19 @@ Get-Process dart, flutter_tester -ErrorAction SilentlyContinue | Stop-Process -F
 | **v0.4.1** | 历史版本 | 修复资产历史图表 Y 轴刻度不均匀 / 被裁切，大额金额使用「万」缩写；无数据周期不再显示在 X 轴；322 个自动化测试通过 |
 | **v0.5.0** | 历史版本 | 大数值完整显示、资产历史只显示有记录周期、全部趋势图可点选、流水按日分组统计与账户/商户/备注/日期筛选、系统控件中文化；329 个自动化测试通过 |
 | **v0.6.1** | 历史版本 | 趋势图点选改为常驻竖线、分类占比并入收支排行并可切换、饼图图例点击高亮；336 个自动化测试通过 |
-| **v0.6.2** | 当前版本 | AI 服务可配置（Base URL / API Key / 对话模型 / 识图模型，支持任意 OpenAI 兼容接口）、移除底部数据空间提示条；345 个自动化测试通过 |
+| **v0.6.2** | 历史版本 | AI 服务可配置（Base URL / API Key / 对话模型 / 识图模型，支持任意 OpenAI 兼容接口）、移除底部数据空间提示条；345 个自动化测试通过 |
+| **v0.7.0** | 当前版本 | AI 服务可配置 + **41 个 Function Calling 工具覆盖全功能** + AI 页交互打磨 + 移除数据空间提示条；354 个自动化测试通过 |
 | **v0.6.0** | 历史版本 | 数据空间（真实 / 测试数据独立、复制、切换、重命名、删除）、记一笔精确到日、收支趋势平均值虚线；336 个自动化测试通过 |
 | **iOS 真机验证** | 待进行 | `app/ios` 工程、权限文案、品牌图标、Podfile（iOS 15.0）已就绪；需 macOS + Xcode 构建并在 iPhone / iPad 上验证 |
 | 后续 | 计划 | iOS 真机验证、ARM64 真机包验证 |
 
-> 版本号以 `app/pubspec.yaml` 的 `version` 为准，当前为 `0.6.2+6`（显示版本 v0.6.2，构建号 6）。
+> 版本号以 `app/pubspec.yaml` 的 `version` 为准，当前为 `0.7.0+7`（显示版本 v0.7.0，构建号 7）。
+
+**发布规则**
+
+- **节奏**：每个自然月发布一个 `x.x`；每季度发布一个 `x.0`；其余修复 / 小改动走 `x.x.x`。
+- **构建号**：每次发版 `+N` 递增（`0.7.0+7` → 下一版 `0.7.1+8`），用于覆盖安装与版本排序。
+- **Release 保留**：同一条 `x.x` 线只保留最新一个安装包，发新版时下架该线旧包；不同 `x.x` 线各保留最后一版。源码 tag 一律保留，不随 Release 删除。
 
 ## 许可证
 
