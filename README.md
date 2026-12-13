@@ -31,11 +31,12 @@
 | 版本 | 安装包 | 大小 | 说明 |
 |---|---|---|---|
 | **v0.7.0** | [lifelog-v0.7.0.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.7.0/lifelog-v0.7.0.apk) | 约 70 MB | 当前版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
+| **v0.6.1** | [lifelog-v0.6.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.6.1/lifelog-v0.6.1.apk) | 约 70 MB | 历史版本（0.6 线保留版本），通用包（arm64-v8a / armeabi-v7a / x86_64） |
 | **v0.5.0** | [lifelog-v0.5.0.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.5.0/lifelog-v0.5.0.apk) | 约 70 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 | **v0.3.1** | [lifelog-v0.3.1.apk](https://github.com/Jules-jl-l/lifelog/releases/download/v0.3.1/lifelog-v0.3.1.apk) | 约 67 MB | 历史版本，通用包（arm64-v8a / armeabi-v7a / x86_64） |
 
 - 历史版本同样在 [Releases](https://github.com/Jules-jl-l/lifelog/releases) 页面下载。
-- **同一条 `x.x` 线只保留最新安装包**：v0.7.0 发布后，v0.6.0 / v0.6.1 / v0.6.2 的 Release 均已下架（v0.6.2 的功能已全部包含在 v0.7.0 中，仅版本号不同，为免重复不再单独提供）。
+- **同一条 `x.x` 线只保留最新安装包**：0.6 线现保留 v0.6.1；v0.6.0 已下架，v0.6.2 的功能已全部包含在 v0.7.0 中（仅版本号不同），为免重复也一并下架。
 - **v0.3.0 的安装包因语音识别缺陷已下架**，请使用 v0.7.0。
 - **v0.1.0、v0.4.0、v0.4.1 的 Release 已下架**（v0.1.0 当时未上传 APK，v0.4.0 标题乱码，v0.4.1 未发布）；对应源码仍在 Git 历史与 tag 中。
 - 支持 **Android 7.0（API 24）及以上**；包含三种 ABI，真机与模拟器都能装。
