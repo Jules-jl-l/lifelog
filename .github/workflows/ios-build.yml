@@ -1,0 +1,156 @@
+name: iOS Build (unsigned IPA)
+
+# 目的：在没有 macOS 硬件的情况下产出可侧载的未签名 IPA
+# 签名与安装交给本地 Sideloadly + 免费 Apple ID 完成
+on:
+  workflow_dispatch:
+    inputs:
+      flutter_version:
+        description: 'Flutter SDK 版本'
+        required: false
+        default: '3.47.7'
+
+# 同一分支只保留一个构建，避免重复消耗额度
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ inputs.flutter_version }}
+          channel: stable
+          cache: true
+          cache-key: ios-${{ inputs.flutter_version }}
+
+      - name: Toolchain info
+        run: |
+          echo "--- Xcode ---";      xcodebuild -version
+          echo "--- Flutter ---";    flutter --version
+          echo "--- Ruby ---";       ruby --version
+          echo "--- CocoaPods ---";  pod --version
+
+      # runner 可直连 github.com，而 gh-proxy.com 是第三方代理，
+      # 在 CI 里反而多一个失败点，这里只在构建时移除该段（不改仓库内容）
+      - name: Strip gh-proxy mirror from pubspec
+        working-directory: app
+        run: |
+          before=$(wc -l < pubspec.yaml)
+          sed -i '' '/^hooks:$/,/^      url_pattern:/d' pubspec.yaml
+          after=$(wc -l < pubspec.yaml)
+          echo "pubspec.yaml: ${before} -> ${after} 行"
+          if [ "$before" -eq "$after" ]; then
+            echo "::warning::未匹配到 hooks 段，pubspec.yaml 可能已变更"
+          fi
+          echo "--- 剩余 hooks 段检查 ---"
+          grep -n "hooks\|url_pattern" pubspec.yaml || echo "（已清除）"
+
+      - name: Flutter pub get
+        working-directory: app
+        run: flutter pub get
+
+      - name: Analyze
+        working-directory: app
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: CocoaPods install
+        working-directory: app/ios
+        run: |
+          pod install --repo-update 2>&1 | tee /tmp/pod-install.log
+          echo "--- Podfile.lock 摘要 ---"
+          grep -E "^  - (sqlite3|path_provider|image_picker|share_plus|flutter_tts|local_auth|speech_to_text|flutter_secure_storage)" Podfile.lock || true
+
+      - name: Build iOS (no codesign)
+        working-directory: app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        working-directory: app
+        run: |
+          set -euo pipefail
+          APP="build/ios/iphoneos/Runner.app"
+          if [ ! -d "$APP" ]; then echo "::error::缺少 $APP，构建未产出产物"; exit 1; fi
+
+          VERSION=$(awk '/^version:/{print $2}' pubspec.yaml | cut -d+ -f1)
+          OUT_DIR="build/ipa"
+          rm -rf "$OUT_DIR" && mkdir -p "$OUT_DIR/Payload"
+          cp -R "$APP" "$OUT_DIR/Payload/"
+
+          # ditto 保留符号链接与扩展属性，zip 直接压缩会让 .app 结构损坏
+          (cd "$OUT_DIR" && ditto -c -k --sequesterRsrc --keepParent Payload "lifelog-v${VERSION}-unsigned.ipa")
+
+          echo "--- 产物 ---"
+          ls -lh "$OUT_DIR"
+          echo "IPA_NAME=lifelog-v${VERSION}-unsigned.ipa" >> "$GITHUB_ENV"
+
+      # 装得上 iPhone 的前提是二进制的 CPU 架构必须是 arm64
+      - name: Verify app metadata
+        working-directory: app
+        run: |
+          set -euo pipefail
+          BIN="build/ios/iphoneos/Runner.app/Runner"
+          PLIST="build/ios/iphoneos/Runner.app/Info.plist"
+
+          echo "=== 架构（必须是 arm64，出现 x86_64 则 iPhone 装不上）==="
+          lipo -info "$BIN"
+
+          echo "=== Info.plist ==="
+          for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion MinimumOSVersion CFBundleDisplayName; do
+            printf '%-28s %s\n' "$k" "$(/usr/libexec/PlistBuddy -c "Print :$k" "$PLIST" 2>/dev/null || echo '(缺失)')"
+          done
+
+          echo "=== 权限文案（iOS 上权限缺失会直接闪退）==="
+          for k in NSFaceIDUsageDescription NSMicrophoneUsageDescription NSSpeechRecognitionUsageDescription NSPhotoLibraryUsageDescription NSCameraUsageDescription; do
+            printf '%-36s %s\n' "$k" "$(/usr/libexec/PlistBuddy -c "Print :$k" "$PLIST" 2>/dev/null || echo '(未配置)')"
+          done
+
+          echo "=== 体积 ==="
+          du -sh build/ios/iphoneos/Runner.app
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: lifelog-ios-${{ github.run_number }}
+          path: app/build/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload pod log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pod-install-log-${{ github.run_number }}
+          path: /tmp/pod-install.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## iOS 未签名构建"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| 结果 | ${{ job.status }} |"
+            echo "| Flutter | ${{ inputs.flutter_version }} |"
+            echo "| IPA | \`${IPA_NAME:-未产出}\` |"
+            echo "| 产物 | 见本页 Artifacts |"
+            echo ""
+            echo "> 下载 IPA 后，用 Sideloadly 以免费 Apple ID 签名安装到 iPhone；"
+            echo "> 免费签名 7 天过期，到期需重新签。"
+          } >> "$GITHUB_STEP_SUMMARY"
